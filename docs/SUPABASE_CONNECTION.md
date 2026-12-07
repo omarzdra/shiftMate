@@ -40,7 +40,7 @@ Migraciji sta že uporabljeni; ne izvajaj ju znova. Imeni datotek ustrezata razl
 - Anonimna REST zahtevka za `shifts` in `business_members` vrneta HTTP 401.
 - Supabase security advisor po migracijah ne poroča o varnostnih opozorilih. Performance advisor opozarja le na indekse, ki v novi prazni bazi še niso bili uporabljeni.
 
-SQL test uporablja vloge in `auth.uid()` dejanskega Supabase, vendar ne opravi prijave prek Auth strežnika. Celotna pot registracija–potrditev e-pošte–prijava–vabilo–izmena–evidenca še potrebuje preizkus z uporabnikovimi testnimi predali. Pripravljenost API-ja in SQL testi niso predstavljeni kot preverjena dostava e-pošte ali popoln uporabniški proces.
+7. 12. 2026 sta bila ponovno preverjena HTTP 200 na Auth health in HTTP 401 pri neprijavljenem branju izmen. Na ločeni lokalni instanci je prestal tudi integracijski test od registracije do potrjene evidence in plačila. Test uporablja lokalni Auth s samodejnim potrjevanjem naslovov. Dostava potrditvenih sporočil in celotna pot na gostovanem projektu ostajata za demonstracijo. [Rezultati preverjanja](PROTOTYPE_STATUS.md)
 
 ## Prva uporaba
 

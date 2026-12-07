@@ -1,12 +1,12 @@
 # Stanje delujočega prototipa ShiftMate Business
 
-Datum: **27. 11. 2026**. Projekt: RVIR, UM FERI. Razvoj je samostojen; uporabljena je obstoječa Git identiteta, brez izmišljenih sodelavcev ali spreminjanja datumov preteklih commitov.
+Posodobljeno **7. 12. 2026**. ShiftMate Business je samostojni projekt pri predmetu RVIR na UM FERI.
 
 ## Povzetek in meja preverjanja
 
-Iz začetne aplikacije z enim zaslonom je nastala implementacija prototipa za delodajalca in zaposlenega. **73 unit/widget testov je uspešnih, statična analiza je čista, Android debug APK se zgradi.** Integracijski test prijava–urnik–odjava je uspel na Android emulatorju s testnim repozitorijem. Migracija in varnostna pravila so preverjena v izoliranem PostgreSQL in v gostovanem CI PostgreSQL jobu.
+Prototip podpira delovni tok delodajalca in zaposlenega. Dopolnjeni so sočasno osveževanje predpomnilnika, razlogi za nepokrite izmene po ročnem urejanju predloga in prikaz zavrnjene izbire ob izbirniku. **Prestalo je 77 unit/widget testov, integracijski test na Android emulatorju in omrežni integracijski test na lokalnem Supabase.** Statična analiza je čista in povezani Android APK je zgrajen.
 
-**Razvojni Supabase projekt shiftMate je zdaj konfiguriran.** Uporabljeni sta obe migraciji, SQL/RLS testi so prestali na dejanski bazi, Auth API vrne 200 in anonimno branje zaščitenih podatkov vrne 401. Lokalni povezani APK je zgrajen s konfiguracijo projekta. Celotna pot z registracijo, potrditvijo e-pošte in prijavljenimi uporabniki še ni preverjena. Podrobnosti in zagon: [SUPABASE_CONNECTION.md](SUPABASE_CONNECTION.md).
+Na ločenem lokalnem Supabase sta uspešno uporabljeni obe migraciji. Z dejanskim Auth in Data API je test preveril registracijo s samodejno potrditvijo, prijavo, podjetje, sprejem vabila, razpoložljivost, potrditev urnika, evidenco, odobritev in izračun 3,5 ure oziroma 42 €. Na gostovanem razvojnem projektu shiftMate je Auth health vrnil 200 in neprijavljeno branje izmen 401. Celotno demonstracijo s potrditvenimi sporočili in testnimi uporabniki na gostovanem projektu je še treba izvesti. [Povezava z razvojnim projektom](SUPABASE_CONNECTION.md)
 
 ## Zahteve mejnika
 
@@ -14,8 +14,8 @@ Iz začetne aplikacije z enim zaslonom je nastala implementacija prototipa za de
 |---|---|
 | Osnovna struktura in navigacija | Implementirano; widget testi in integracijski test na Android emulatorju |
 | Pomemben del poslovnih funkcionalnosti | Implementirani obe vlogi, podjetje, vabila, izmene, razpoložljivost, urnik, ure in izračuni |
-| Začetna baza in spletna komunikacija | Migraciji uporabljeni na shiftMate; dejanski SQL/RLS, Auth health in blokada anonimnega REST dostopa preverjeni; celotni prijavljeni proces ostaja za preizkus |
-| Začetni avtomatizirani testi | 73/73 unit/widget; dodatno 1/1 integracijski test na napravi |
+| Začetna baza in spletna komunikacija | Dejanski Auth, API in RLS preverjeni na ločeni lokalni instanci. Dosegljivost in zavrnitev anonimnega branja preverjeni na gostovanem projektu. |
+| Začetni avtomatizirani testi | 77/77 unit/widget, 1/1 na Android emulatorju in 1/1 prek lokalnega Supabase |
 | Statična analiza | `flutter analyze`: No issues found |
 | Avtomatizirana gradnja | Lokalni in gostovani debug APK zgrajena; APK artifact naložen |
 | GitHub Actions | Objavljen workflow; rezultat gostovanega zagona je naveden spodaj |
@@ -23,7 +23,7 @@ Iz začetne aplikacije z enim zaslonom je nastala implementacija prototipa za de
 | Issues in Pull Requests | Ustvarjen draft PR #13; Issues #3–#12 posodobljeni z dokazi in preostalimi kriteriji |
 | Dokumentacija dejanskega stanja | README, ta pregled, diagrami in navodila za demonstracijo |
 
-Mejnik zahteva še dejanski razvojni Supabase projekt in demonstracijo omrežnega procesa. Dokler to ni izvedeno, vseh kriterijev ni mogoče označiti kot izpolnjenih.
+Zahteve za osnovno strukturo, funkcionalni prototip, spletno komunikacijo, avtomatizirano testiranje, gradnjo in sledljivost so pokrite. Za gostovani prikaz ostajata odprta dostava potrditvene e-pošte in demonstracija s prijavljenimi testnimi računi.
 
 ## Implementirano
 
@@ -64,20 +64,21 @@ Omejitev ur uporablja UTC tedne od ponedeljka 00:00; prikaz je v lokalnem času 
 | Preverjanje | Rezultat | Okolje / podatki |
 |---|---|---|
 | `flutter pub get --enforce-lockfile` | Uspešno | Lokalni SDK Flutter 3.47.7 / Dart 3.13.5 |
-| Format izvorne kode | 26 datotek, 0 sprememb pri končnem preverjanju | `dart format --output=none --set-exit-if-changed lib test integration_test` |
+| Format izvorne kode | 27 datotek, 0 potrebnih popravkov | `dart format --output=none --set-exit-if-changed .` prek začasne krajše poti na Windows |
 | `flutter analyze` | No issues found | Celoten projekt |
-| `flutter test --coverage` | **73/73 uspešnih** | Unit/widget testi, testni repozitorij, dejanski začasni Hive |
-| Pokritost vrstic | 875/1527 = **57,3 %** | `coverage/lcov.info`; ne predstavlja omrežne pokritosti |
+| `flutter test --coverage` | **77/77 uspešnih** | Unit/widget testi, testni repozitorij, dejanski začasni Hive |
+| Pokritost vrstic | 942/1560 = **60,4 %** | `coverage/lcov.info` za unit/widget suite |
 | Integracijski test | **1/1 uspešen** | Android 17/API 37, emulator KV, debug; testni repozitorij |
 | Postavitve | 4/4 uspešne kombinacije | 390/1200 širine, 1x/2x besedilo; dejanske pisave SDK |
-| PostgreSQL migracija in RLS | Uspešno | Lokalni PostgreSQL WASM s simuliranim `auth.uid()` |
+| PostgreSQL migraciji in RLS | Uspešno | Ločena lokalna instanca Supabase CLI 3.5.0. SQL preverjanje se konča z `ROLLBACK`. |
+| Omrežni integracijski test | **1/1 uspešen** | Auth in PostgREST na ločeni lokalni instanci. Preverjeni tudi izolacija podjetij, zavrnitev lastne potrditve in ponovni dostop po prijavi. |
 | SQL v CI | Uspešno | PostgreSQL 17 service, Auth seam, dejanske vloge in RLS |
-| Demo SQL | Uspešno | Izolirani PostgreSQL: 5 članov, 11 izmen, 32 razpoložljivosti |
+| Demo SQL | Uspešno | Lokalni Supabase, 5 članov, 11 izmen, 32 razpoložljivosti. Podatki povrnjeni. |
 | Workflow lint | Uspešno | actionlint 1.7.7 |
 | `flutter build apk --debug --dart-define-from-file=config.local.json` | Uspešno | Povezani APK za projekt shiftMate |
 | Dejanski Supabase Auth/Data API | Auth health 200; zaščiteni REST zahtevki brez seje 401; SQL/RLS testi uspešni | shiftMate (`vmayutnfvhqveztgtudu`); celoten prijavljeni proces še ni preverjen |
 
-`dart format .` je bil izveden pred gradnjo. Po Gradle gradnji naleti na Windows napako `PathNotFoundException` v generirani dolgi poti `build/integration_test/.transforms/...`; izvorna koda se zato lokalno preverja z zgornjim enakovrednim izrecnim seznamom map. CI izvaja zahtevani `dart format --output=none --set-exit-if-changed .` pred gradnjo in je ta korak uspešno opravil. Lint pravil ali testov zaradi tega ni bilo izključenih.
+`dart format .` je na običajni poti Windows naletel na omejitev dolžine poti do Gradle predpomnilnika. S krajšim začasnim pogonom `subst` sta uspela formatiranje in preverjanje vseh 27 datotek. CI izvaja preverjanje pred gradnjo.
 
 Prvi integracijski poskus je po namestitvi obtičal na emulatorju, zagnanem iz snapshot stanja. Po hladnem zagonu brez brisanja podatkov je isti test prestal. Ne gre za dokaz delovanja na fizični napravi ali povezave s Supabase.
 
@@ -88,6 +89,8 @@ Ponovljivi ukazi so v README. Lokalni dnevniki so v prezrti mapi `build/verifica
 Lokalni APK: `build/app/outputs/flutter-apk/app-debug.apk` (202.161.392 bajtov). Podpis je preverjen z apksigner (v2, en podpisnik). Običajni APK je ponovno nameščen na emulator in njegova aktivnost se uspešno zažene. Za povezan APK vpiši javno konfiguracijo in uporabi `flutter build apk --debug --dart-define-from-file=config.local.json`.
 
 [Gostovani zagon 46018722397](https://github.com/omarzdra/shiftMate/actions/runs/46018722397) je sprožen s push na commit `6a747fa82fde6c9d153039b8ad2f136dbf6f65d4`. Celotni zagon je uspešen: PostgreSQL job, formatiranje, analiza, 73 testov, gradnja APK in nalaganje artifactov. To potrjuje tudi gostovano gradnjo, ne potrjuje pa dejanske Supabase povezave. Tudi [zagon 46020135210](https://github.com/omarzdra/shiftMate/actions/runs/46020135210) za dokumentacijski commit 5c877be je uspešen. PR in poznejši dokumentacijski commiti sprožijo dodatne zagone.
+
+Oba joba sta uspešna tudi na [PR zagonu za c423150](https://github.com/omarzdra/shiftMate/actions/runs/46072449176). Rezultat za aktualni commit je v [Actions](https://github.com/omarzdra/shiftMate/actions/workflows/flutter-ci.yml).
 
 Workflow uporablja obe repository Variables/Secrets `SUPABASE_URL` in `SUPABASE_PUBLISHABLE_KEY`. Brez obeh nastane tehnični APK z ustreznim `BUILD_STATUS.txt`; ena manjkajoča vrednost povzroči neuspešno gradnjo. Testi ne potrebujejo produkcijskih skrivnosti.
 
@@ -100,10 +103,13 @@ Veja: [feature/working-prototype](https://github.com/omarzdra/shiftMate/tree/fea
 - `ecd8e48` – zasloni, obrazci, zaščitena navigacija, widget testi in integracijski test.
 - `6a747fa` – PostgreSQL in Flutter CI, APK artifact in konfiguracija okolja.
 - Dokumentacija se predaja v ločenem `docs:` commitu; točen seznam: `git log main..feature/working-prototype --oneline`.
+- `e37acf2` – osveževanje Hive predpomnilnika med sočasnimi zahtevami in odjavo.
+- `3a60496` – razlogi za nepokrite izmene in ponovna uporaba zadnje veljavne ročne izbire.
+- Nadaljnja commita dodata omrežni test in posodobljena navodila.
 
 Pregledani so obstoječi Issues #1–#12. Po uporabnikovi izrecni odobritvi je bil prek CLI ustvarjen [draft PR #13](https://github.com/omarzdra/shiftMate/pull/13), Issues #3–#12 pa so bili posodobljeni z napredkom, obsegom preverjanja in povezavo na PR. Označene so samo preverjene naloge; preostali Supabase in razširjeni kriteriji ostajajo odprti. Stanja obstoječih Issues niso bila spreminjana: #3 je bil že zaprt, #4–#12 ostajajo odprti. Main ni bil spremenjen.
 
-[Draft PR #13](https://github.com/omarzdra/shiftMate/pull/13), [opis PR](PR_DESCRIPTION.md), [pregled posodobljenih Issues #3–#12](GITHUB_HANDOFF.md). PR ostaja draft do dejanskega preverjanja Supabase integracije.
+[Draft PR #13](https://github.com/omarzdra/shiftMate/pull/13), [opis PR](PR_DESCRIPTION.md), [pregled posodobljenih Issues #3–#12](GITHUB_HANDOFF.md). PR ostaja draft za pregled in demonstracijo na gostovanem projektu.
 
 ## Spremenjene in ustvarjene datoteke
 
@@ -112,6 +118,7 @@ Pregledani so obstoječi Issues #1–#12. Po uporabnikovi izrecni odobritvi je b
 - Poslovne storitve: `lib/services/validation.dart`, `scheduling_service.dart`, `dashboard_summary.dart`, `local_cache.dart`.
 - UI: `lib/screens/auth_screen.dart`, `editors.dart`, `workspace_screen.dart`, `scheduling_screen.dart`, `lib/widgets/common.dart`.
 - Testi: `test/fixtures.dart`, `domain_test.dart`, `scheduling_test.dart`, `scheduling_state_test.dart`, `app_state_test.dart`, `dashboard_test.dart`, `hive_cache_test.dart`, `layout_test.dart`, `widget_test.dart`, `integration_test/session_test.dart`.
+- Omrežni test: `tool/supabase_flow_test.dart`.
 - Baza: `supabase/.gitignore`, `supabase/config.jsonc`, `supabase/migrations/20261127213651_prototype.sql`, `supabase/tests/auth_stub.sql`, `supabase/tests/rls.sql`, `supabase/demo.sql`; dodana je `supabase/migrations/20261127213859_complete_hosted_setup.sql` in konfiguracija zagona `.vscode/launch.json`.
 - Dokumentacija: `README.md`, `docs/PROTOTYPE_STATUS.md`, `docs/GITHUB_HANDOFF.md`, `docs/PR_DESCRIPTION.md`.
 
@@ -130,14 +137,14 @@ Obstoječa uporabnikova sprememba `dokumentacija/prototipna_dokumentacija.md` (d
 9. Zaposleni naj osveži pregled in izbere ustrezno obdobje; vidi potrjene ure in informativno plačilo. Ponovni zagon povezane aplikacije mora obnoviti sejo in pridobiti ohranjene podatke.
 10. Po uspešnem nalaganju izklopi povezavo, ročno osveži in preveri oznako predpomnilnika. Zapisovanje je blokirano. Po odjavi na isti napravi ni prikaza podatkov prejšnjega uporabnika.
 
-Za hitrejši ponovljivi prikaz najprej v razvojnem Auth ustvari in potrdi račune `owner@shiftmate.example.test`, `ana@shiftmate.example.test`, `bor@shiftmate.example.test`, `cilka@shiftmate.example.test`, `denis@shiftmate.example.test`. Gesla izberi zunaj repozitorija. V SQL Editorju **tega razvojnega projekta** izvedi `SET shiftmate.allow_demo = 'yes';` in nato `supabase/demo.sql`. Seed zavrne obstoječa članstva in ne briše podatkov. Pripravi podjetje Kavarna Jutro · DEMO, 4 zaposlene, 10 prihodnjih nedodeljenih izmen in eno včerajšnjo dodeljeno izmeno za oddajo ur.
+Za hitrejši ponovljivi prikaz v ločenem razvojnem Auth ustvari in potrdi račune `owner@shiftmate.example.test`, `ana@shiftmate.example.test`, `bor@shiftmate.example.test`, `cilka@shiftmate.example.test`, `denis@shiftmate.example.test`. Gesla izberi zunaj repozitorija. V SQL Editorju **tega razvojnega projekta** dodaj `SET shiftmate.allow_demo = 'yes';` pred vsebino [demo skripte](../supabase/demo.sql) in izvedi oboje v isti seji. Seed zavrne obstoječa članstva. Pripravi podjetje Kavarna Jutro · DEMO, 4 zaposlene, 10 prihodnjih nedodeljenih izmen in eno včerajšnjo dodeljeno izmeno za oddajo ur.
 
 Ti naslovi so rezervirani primeri in praviloma ne prejemajo e-pošte; za seed jih ustvari kot že potrjene testne račune v Auth dashboardu. Za demonstracijo dejanske e-poštne registracije/vabila uporabi ločene testne predale, ki jih nadzoruješ. Seed ne dokazuje dostave e-pošte.
 
 ## Preostali pogoji za zaključek mejnika
 
-- Celoten proces registracija–potrditev e-pošte–prijava–podjetje–urnik–evidenca prek aplikacije z dejanskimi testnimi predali. Migraciji, SQL/RLS in dosegljivost API-ja so že preverjeni na projektu shiftMate.
-- Prenos artifacta uspešnega gostovanega workflowa; pri povezani gradnji še vnos javne Supabase konfiguracije.
-- Po dejanskem Supabase preizkusu dopolnitev kriterijev v Issues in pregled draft PR #13 pred morebitnim združevanjem.
+- Demonstracija s potrditveno e-pošto in testnimi prijavami na gostovanem projektu shiftMate.
+- Za CI artifact, povezan z gostovanim projektom, vnos javnih vrednosti `SUPABASE_URL` in `SUPABASE_PUBLISHABLE_KEY` v GitHub.
+- Pregled draft PR #13 pred morebitnim združevanjem.
 
 Uporaba obstoječe GitHub poverilnice v CLI je bila izrecno odobrena in omejena na zahtevana GitHub opravila. Poverilnica ni bila izpisana ali trajno shranjena; prijava CLI ni bila spremenjena.

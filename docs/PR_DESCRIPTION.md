@@ -2,14 +2,14 @@ Aplikacija je doslej vsebovala začetni zaslon. Sprememba doda delovni poti delo
 
 Migracija vzpostavi RLS in preverjene RPC postopke. Potrditev urnika v transakciji ponovno preveri omejitve ter zastarele podatke. CI preveri PostgreSQL politike, Flutter format, analizo, teste in APK artifact.
 
-Preverjeno lokalno:
+Preverjeno 7. 12. 2026.
 
-- 73 uspešnih unit/widget testov; `flutter analyze` brez težav.
-- Debug APK se uspešno zgradi; brez Supabase konfiguracije prikaže pripravo povezave.
-- Migracija, RLS, atomarnost in demo seed preverjeni v izoliranem PostgreSQL WASM s simuliranim Auth.
-- Postavitve renderirane pri širinah 390/1200 in povečavi besedila 1x/2x.
-- Workflow preverjen z actionlint; gostovani zagon 46018722397 je uspešen, vključno z APK artifactom.
+- 77/77 unit/widget testov, 60,4 % pokritosti vrstic in čista statična analiza.
+- Uspešen lokalni debug APK z javno Supabase konfiguracijo in uspešen Android test prijava–urnik–odjava s testnim repozitorijem.
+- Uspešen omrežni test na ločenem Supabase od registracije in sprejema vabila do potrjene evidence in plačila. Test uporablja dejanski Auth in Data API ter lokalno samodejno potrjevanje e-pošte.
+- Ločeni SQL preizkusi obeh migracij, izolacije podjetij, atomarnosti in demo seeda s petimi člani.
+- Zadnji predhodni referenčni commit `c423150` je prestal oba [GitHub Actions joba](https://github.com/omarzdra/shiftMate/actions/runs/46072449176).
 
-PR naj ostane draft do celotne demonstracije z dejanskimi prijavljenimi uporabniki. Razvojni Supabase projekt shiftMate je povezan: obe migraciji sta uporabljeni, SQL/RLS testi prestali, Auth health vrne 200 in zaščiteni REST podatki brez seje vrnejo 401. Lokalni povezani APK je zgrajen; zagon je opisan v `docs/SUPABASE_CONNECTION.md`. Integracijski test prijava–urnik–odjava na Android emulatorju je uspešen s testnim repozitorijem (1/1). Podrobni rezultati so v `docs/PROTOTYPE_STATUS.md`.
+PR ostaja draft za pregled in gostovano demonstracijo. Na gostovanem projektu je bil potrjen HTTP 200 za Auth health ter 401 za neprijavljeno branje izmen. Dostava potrditvene e-pošte in prijavljena demonstracija na tem projektu ostajata odprti.
 
-Povezano: #3, #4, #5, #6, #7, #8, #9, #10, #12. Issues naj se ne zaprejo samodejno. Obvestila, PDF/CSV, deaktivacija zaposlenih, naprednejši pogledi urnika in zgodovina popravkov ur ostanejo za naslednji mejnik. Spremenjena je samo uporabnikova nova razvojna baza shiftMate; main se ne združuje.
+Povezani Issues so #3, #4, #5, #6, #7, #8, #9, #10 in #12. Za naslednji mejnik ostajajo obvestila, PDF/CSV, deaktivacija zaposlenih, naprednejši pogledi urnika in zgodovina popravkov ur. [Poročilo in demonstracija](https://github.com/omarzdra/shiftMate/blob/feature/working-prototype/docs/PROTOTYPE_STATUS.md)

@@ -2,7 +2,7 @@
 
 Mobilna aplikacija za mala podjetja, načrtovanje izmen, razpoložljivost in potrjevanje opravljenih ur. Projekt pri predmetu RVIR, UM FERI, 2026/2027. Samostojni razvijalec: Omar Zdralovic.
 
-Implementacija prototipa je v repozitoriju. **Aplikacija je povezana z razvojnim Supabase projektom shiftMate.** Migraciji in RLS testi so uporabljeni oziroma preverjeni na dejanski bazi; Auth API se odziva. Za povezani zagon uporabi `flutter run --dart-define-from-file=config.local.json` ali VS Code konfiguracijo ShiftMate · Supabase. Podrobnosti: [povezava Supabase](docs/SUPABASE_CONNECTION.md). Celoten proces z dejanskimi prijavljenimi uporabniki še potrebuje preizkus. Podrobni rezultati in omejitve: [stanje prototipa](docs/PROTOTYPE_STATUS.md).
+**Aplikacija je povezana z razvojnim Supabase projektom shiftMate.** Za povezani zagon uporabi `flutter run --dart-define-from-file=config.local.json` ali konfiguracijo ShiftMate · Supabase v VS Code. Omrežni integracijski test preverja poslovni proces na ločeni lokalni instanci Supabase. Za gostovani projekt je posebej opisan obseg preverjanja. [Povezava Supabase](docs/SUPABASE_CONNECTION.md) · [Stanje prototipa](docs/PROTOTYPE_STATUS.md)
 
 ## Implementirane poti
 
@@ -42,6 +42,7 @@ lib/widgets/        skupni gradniki
 supabase/migrations/ verzionirana shema, RLS, RPC in sprožilci
 supabase/tests/     ločeni SQL preizkusi dostopa in atomarnosti
 integration_test/  test poti prijava–urnik–odjava na napravi
+tool/              omrežni test Auth, Data API, RLS in potrjevanja ur
 ```
 
 Navigacijo lastnika sestavljajo Pregled, Urnik, Zaposleni, Delovne ure in Profil. Zaposleni vidi Pregled, Moje izmene, Na voljo, Delovne ure in Profil. Širši zasloni uporabljajo stransko navigacijo. Oblika sledi obstoječemu [Workforce Clarity](dokumentacija/mockupi/workforce_clarity/DESIGN.md), z modrim poudarkom, ravnimi površinami in besedilnimi statusi. Inter ni priložen, zato se uporablja sistemska pisava Flutter.
@@ -70,7 +71,7 @@ Vsaka dodelitev na strežniku preveri pozicijo, razpoložljivost, počitek, prek
 
 1. Namesti Flutter 3.47.7, Android SDK in JDK 17 ali združljiv JDK. Za lokalni Supabase potrebuješ Docker in Supabase CLI. Projekt nima lastnega strežnika Node.js.
 2. Obstoječi razvojni projekt **shiftMate** ima referenco `vmayutnfvhqveztgtudu` in že uporabljeni migraciji. Za ta projekt začetne migracije ne izvajaj znova. Naslednja navodila veljajo tudi za pripravo drugega praznega razvojnega projekta; nepovezanih projektov ne spreminjaj.
-3. Za novo prazno razvojno bazo uporabi [migracijo](supabase/migrations/20261127213651_prototype.sql): v Supabase SQL Editorju izvedi celotno datoteko ali z uradnim CLI najprej preveri `supabase link --help` in `supabase db push --help`, poveži pravi razvojni projekt ter uporabi migracije. Na obstoječi shemi najprej preglej konflikte. Skripta ne briše obstoječih tabel.
+3. Na prazni razvojni bazi izvedi obe datoteki v [migracijah](supabase/migrations) po vrstnem redu. Za lokalno instanco to opravi `supabase start`. Za novo gostovano razvojno instanco uporabi SQL Editor ali poveži ustrezni razvojni projekt z `supabase link` in uporabi `supabase db push`.
 4. V Auth omogoči e-pošto/geslo in potrditev e-poštnega naslova. Nastavi ustrezni Site URL, kamor uporabnik prispe po potrditvi e-pošte. Po potrditvi se lahko ročno vrne v aplikacijo in prijavi; mobilni deep link za potrditev še ni implementiran.
 5. V Data API izpostavi samo `public` (in privzeti `graphql_public`, če ga potrebuješ), **ne `private`**. Migracija dodeli pravice tabelam in RPC; omogoči API projekta.
 6. Na tem računalniku je `config.local.json` že nastavljen za shiftMate. Na svežem klonu kopiraj `config.example.json` v prezrti `config.local.json` in vpiši URL ter javni publishable ključ. Obstoječi anon ključ je podprt prek `SUPABASE_ANON_KEY`. Nikoli ne uporabljaj `service_role` ali `sb_secret_` ključa v aplikaciji.
@@ -115,7 +116,13 @@ flutter test integration_test/session_test.dart -d <android-device-id>
 flutter test test/layout_test.dart --dart-define=CAPTURE_VISUALS=true
 ```
 
-Integracijski test na napravi uporablja testni repozitorij; **ne potrjuje omrežnega Supabase procesa**. Vizualni zajemi so v `build/visual/`; `FLUTTER_ROOT` mora kazati na uporabljeni SDK.
+Integracijski test na napravi uporablja testni repozitorij. Vizualni zajemi so v `build/visual/`. `FLUTTER_ROOT` mora kazati na uporabljeni SDK.
+
+Za omrežni preizkus zaženi ločeno lokalno instanco s `supabase start` in lokalnim samodejnim potrjevanjem e-pošte iz `supabase/config.jsonc`. V prezrto datoteko `build/supabase-local.json` kopiraj obliko iz `config.example.json` ter vnesi lokalni API URL in javni ključ iz `supabase status`. Test ustvari sintetične račune in poslovne vnose, zato mu nameni razvojno instanco. Sprejme samo naslov loopback.
+
+```bash
+flutter test tool/supabase_flow_test.dart --dart-define-from-file=build/supabase-local.json
+```
 
 SQL preizkus na lokalni Supabase bazi po migraciji:
 
@@ -135,6 +142,6 @@ V repository **Variables** ali **Secrets** nastavi obe vrednosti `SUPABASE_URL` 
 
 [Navodila za demonstracijo in status](docs/PROTOTYPE_STATUS.md) vključujejo pripravo petih računov in varni `supabase/demo.sql`. Obstoječa [prototipna dokumentacija](dokumentacija/prototipna_dokumentacija.md) vsebuje začetno zasnovo; ohranjena je tudi uporabnikova lokalna sprememba te datoteke.
 
-Za naslednji mejnik: dejanska verifikacija ločenega Supabase projekta in celotne poti na napravi, obvestila, PDF/CSV, ponovna oddaja zavrnjene evidence, mobilne Auth povezave, upravljanje več podjetij in naprednejša pravila delovnega časa. Podatki se osvežijo na zahtevo; ni Realtime naročnin ali dvosmerne offline sinhronizacije. Predpomnilnik Hive ni šifriran in je namenjen prototipu v aplikacijskem zasebnem prostoru naprave. Velike organizacije potrebujejo tudi obdobne poizvedbe in skaliranje razporejanja.
+Za naslednji mejnik so predvideni obvestila, PDF/CSV, ponovna oddaja zavrnjene evidence, mobilne Auth povezave, upravljanje več podjetij in naprednejša pravila delovnega časa. Za demonstracijo na gostovanem razvojnem projektu še preveri dostavo potrditvene e-pošte in prijavljeno pot na napravi. Podatki se osvežijo na zahtevo. Hive uporablja zasebni prostor aplikacije na napravi in hrani nešifriran predpomnilnik za branje brez povezave.
 
 Uradni viri, preverjeni pred integracijo: [Supabase Flutter](https://supabase.com/docs/reference/dart/initializing), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [supabase_flutter 2.18.3](https://pub.dev/packages/supabase_flutter/versions/2.18.3), [spremembe 3.x](https://supabase.com/changelog/supabase-flutter-v3).
