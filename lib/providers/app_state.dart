@@ -21,7 +21,7 @@ class AppState extends ChangeNotifier {
         offline = false;
         busy = false;
         if (previous != null) {
-          unawaited(cache.clear(previous).catchError((Object _) {}));
+          unawaited(_updateCache(() => cache.clear(previous)));
         }
         if (id != null) {
           unawaited(refresh());
@@ -41,6 +41,7 @@ class AppState extends ChangeNotifier {
   String? _userId;
   int _generation = 0;
   bool _disposed = false;
+  Future<void> _cacheChanges = Future<void>.value();
   Workspace? data;
   bool busy = false, offline = false;
   String? error;
@@ -78,6 +79,15 @@ class AppState extends ChangeNotifier {
     if (!_disposed) super.notifyListeners();
   }
 
+  Future<void> _updateCache(Future<void> Function() update) {
+    // Keep clears and writes in order, even during overlapping refreshes.
+    // Storage failures must not invalidate successfully loaded server data.
+    _cacheChanges = _cacheChanges
+        .then((_) => update())
+        .catchError((Object _) {});
+    return _cacheChanges;
+  }
+
   Future<void> refresh() async {
     final id = _userId;
     if (id == null) return;
@@ -90,27 +100,30 @@ class AppState extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       data = result;
       offline = false;
-      if (result != null) {
-        await cache.write(id, result);
-        if (_disposed || generation != _generation) {
-          await cache.clear(id);
-          return;
-        }
-      } else {
-        await cache.clear(id);
-      }
+      await _updateCache(
+        () => result == null ? cache.clear(id) : cache.write(id, result),
+      );
     } catch (e) {
       if (_disposed || generation != _generation) return;
       error = message(e);
       // Only network failures may use the cached authorization snapshot.
       // API/auth errors (including revoked membership) must never revive it.
       if (e is! PostgrestException && e is! AuthException) {
-        data ??= cache.read(id);
+        await _cacheChanges;
+        if (_disposed || generation != _generation) return;
+        try {
+          data ??= cache.read(id);
+        } on FormatException {
+          await _updateCache(() => cache.clear(id));
+        } on TypeError {
+          await _updateCache(() => cache.clear(id));
+        }
+        if (_disposed || generation != _generation) return;
         offline = data != null;
       } else {
         data = null;
         offline = false;
-        await cache.clear(id);
+        await _updateCache(() => cache.clear(id));
       }
     } finally {
       if (generation == _generation) {
@@ -167,7 +180,11 @@ class AppState extends ChangeNotifier {
       () async {
         final previous = _userId;
         await repository.signOut();
-        if (previous != null) await cache.clear(previous);
+        if (previous != null && previous == _userId) {
+          await _updateCache(() => cache.clear(previous));
+        } else {
+          await _cacheChanges;
+        }
       },
       reload: false,
       allowOffline: true,
