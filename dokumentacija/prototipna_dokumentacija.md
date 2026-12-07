@@ -1,6 +1,8 @@
 # ShiftMate Business
 ## Načrtovanje in prototipna dokumentacija
 
+Link to github repozitorija: https://github.com/omarzdra/shiftMate
+
 ## 1. Opis projekta
 
 **ShiftMate Business** je mobilna aplikacija za mala podjetja in njihove zaposlene, namenjena enostavnemu načrtovanju delovnih izmen, spremljanju razpoložljivosti zaposlenih ter evidentiranju in potrjevanju opravljenih ur.
