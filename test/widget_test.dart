@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shiftmate_business/main.dart';
+import 'package:shiftmate_business/models/domain.dart';
 import 'package:shiftmate_business/providers/app_state.dart';
 
 import 'fixtures.dart';
@@ -103,6 +104,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Povabi zaposlenega'), findsOneWidget);
     expect(find.text('Oseba a'), findsOneWidget);
+  });
+  testWidgets('Zavrnjena ročna dodelitev ne spremeni izbirnika', (
+    tester,
+  ) async {
+    final state = await launch(tester, signedIn: true, employer: true);
+    final data = state.data!;
+    final start = DateTime.now().add(const Duration(hours: 1));
+    final end = start.add(const Duration(hours: 1));
+    (state.repository as FakeRepository).data = Workspace(
+      businessId: data.businessId,
+      businessName: data.businessName,
+      members: [
+        ...data.members,
+        employee(id: 'k', position: 'Kuhinja'),
+      ],
+      shifts: [shift(start: start, end: end)],
+      availabilities: [window(start: start, end: end)],
+      logs: [],
+    );
+    await state.refresh();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Samodejni urnik'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pripravi predlog'));
+    await tester.pumpAndSettle();
+    final dropdown = find.byType(DropdownButton<String>);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oseba k').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<String>>(dropdown).value, 'a');
+    expect(find.text('Oseba a'), findsOneWidget);
+    expect(find.text('Neustrezna delovna pozicija'), findsOneWidget);
   });
   testWidgets('Prijava pridobi podjetje in omogoči odjavo', (tester) async {
     await launch(tester);

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../models/domain.dart';
 import '../providers/app_state.dart';
-import '../services/scheduling_service.dart';
 import '../providers/scheduling_state.dart';
+import '../services/scheduling_service.dart';
 import '../widgets/common.dart';
 
 class SchedulingScreen extends StatefulWidget {
@@ -55,6 +54,7 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
         ),
       );
     }
+    final employees = data.members.where((m) => !m.isEmployer).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Predlog urnika')),
       body: Center(
@@ -120,29 +120,47 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
                           ),
                           Text(shift.position),
                           const SizedBox(height: 12),
-                          DropdownButtonFormField<String>(
-                            key: ValueKey('${shift.id}:${shift.memberId}'),
-                            initialValue: shift.memberId ?? '',
-                            isExpanded: true,
-                            decoration: const InputDecoration(
+                          InputDecorator(
+                            decoration: InputDecoration(
                               labelText: 'Predlagana dodelitev',
+                              errorText: controller.invalidShiftId == shift.id
+                                  ? error
+                                  : null,
                             ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('Nedodeljeno'),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: shift.memberId ?? '',
+                                isExpanded: true,
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '',
+                                    child: Text('Nedodeljeno'),
+                                  ),
+                                  for (final member in employees)
+                                    DropdownMenuItem(
+                                      value: member.id,
+                                      child: Text(member.name),
+                                    ),
+                                  if (shift.memberId != null &&
+                                      !employees.any(
+                                        (m) => m.id == shift.memberId,
+                                      ))
+                                    DropdownMenuItem(
+                                      value: shift.memberId,
+                                      enabled: false,
+                                      child: const Text(
+                                        'Zaposleni ni več na voljo',
+                                      ),
+                                    ),
+                                ],
+                                onChanged: saving || s.busy || s.offline
+                                    ? null
+                                    : (value) => controller.change(
+                                        shift,
+                                        value == '' ? null : value,
+                                      ),
                               ),
-                              for (final m in data.members.where(
-                                (m) => !m.isEmployer,
-                              ))
-                                DropdownMenuItem(
-                                  value: m.id,
-                                  child: Text(m.name),
-                                ),
-                            ],
-                            onChanged: saving
-                                ? null
-                                : (v) => change(shift, v == '' ? null : v),
+                            ),
                           ),
                           if (shift.memberId == null)
                             Padding(
@@ -172,7 +190,7 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
                   ),
                 ),
               ],
-              if (error != null)
+              if (error != null && controller.invalidShiftId == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
                   child: Text(
@@ -193,8 +211,6 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
     range.start,
     DateTime(range.end.year, range.end.month, range.end.day + 1),
   );
-  void change(Shift shift, String? memberId) =>
-      controller.change(shift, memberId);
   Future<void> confirm() async {
     final ok = await controller.confirm();
     if (ok && mounted) Navigator.pop(context);

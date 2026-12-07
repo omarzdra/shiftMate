@@ -69,7 +69,25 @@ void main() {
   test('Ročno odstranjevanje predlagane dodelitve', () {
     draft.change(draft.proposal!.shifts.single, null);
     expect(draft.proposal!.shifts.single.memberId, isNull);
+    expect(draft.proposal!.reasons['s'], contains('ustrezen zaposleni'));
+    draft.change(draft.proposal!.shifts.single, 'a');
+    expect(draft.proposal!.reasons, isEmpty);
     expect(repository.confirmations, isEmpty);
+  });
+  test('Odstranjena dodelitev osveži razloge za druge izmene', () async {
+    repository.data = workspace(
+      shifts: [
+        shift(id: 'a'),
+        shift(id: 'b'),
+      ],
+    );
+    await app.refresh();
+    draft.generate(DateTime.utc(2026, 11, 23), DateTime.utc(2026, 11, 24));
+    expect(draft.proposal!.reasons['b'], contains('Prekrivanje'));
+    final assigned = draft.proposal!.shifts.first;
+    expect(assigned.memberId, 'a');
+    draft.change(assigned, null);
+    expect(draft.proposal!.reasons['b'], contains('ustrezen zaposleni'));
   });
   test('Neveljavna ročna dodelitev ne spremeni predloga', () {
     draft.change(draft.proposal!.shifts.single, 'owner');

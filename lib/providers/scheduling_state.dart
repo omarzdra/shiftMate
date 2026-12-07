@@ -10,6 +10,7 @@ class SchedulingState extends ChangeNotifier {
   final SchedulingService service;
   ScheduleProposal? proposal;
   String? error;
+  String? invalidShiftId;
   bool saving = false;
   bool _disposed = false;
   @override
@@ -20,13 +21,17 @@ class SchedulingState extends ChangeNotifier {
   void clear() {
     proposal = null;
     error = null;
+    invalidShiftId = null;
     notifyListeners();
   }
 
   void generate(DateTime from, DateTime until) {
     final d = app.data;
-    if (d == null || !app.isEmployer || app.offline) return;
+    if (d == null || saving || app.busy || !app.isEmployer || app.offline) {
+      return;
+    }
     error = null;
+    invalidShiftId = null;
     proposal = service.generate(
       members: d.members,
       unassigned: d.shifts
@@ -64,17 +69,26 @@ class SchedulingState extends ChangeNotifier {
             );
       if (reason != null) {
         error = reason;
+        invalidShiftId = shift.id;
         notifyListeners();
         return;
       }
     }
+    final shifts = proposal!.shifts
+        .map((s) => s.id == shift.id ? s.assign(memberId) : s)
+        .toList();
     proposal = ScheduleProposal(
-      proposal!.shifts
-          .map((s) => s.id == shift.id ? s.assign(memberId) : s)
-          .toList(),
-      proposal!.reasons,
+      shifts,
+      service.unassignedReasons(
+        shifts: shifts,
+        members: d.members,
+        availability: d.availabilities,
+        assigned: [...d.shifts.where((s) => s.memberId != null), ...shifts],
+        minRestHours: d.minRestHours,
+      ),
     );
     error = null;
+    invalidShiftId = null;
     notifyListeners();
   }
 
@@ -88,6 +102,7 @@ class SchedulingState extends ChangeNotifier {
     }
     saving = true;
     error = null;
+    invalidShiftId = null;
     notifyListeners();
     try {
       final userId = app.userId;

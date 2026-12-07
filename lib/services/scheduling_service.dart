@@ -80,6 +80,36 @@ class SchedulingService {
     return null;
   }
 
+  Map<String, String> unassignedReasons({
+    required List<Shift> shifts,
+    required List<Member> members,
+    required List<Availability> availability,
+    required List<Shift> assigned,
+    required double minRestHours,
+  }) {
+    final reasons = <String, String>{};
+    final employees = members.where((member) => !member.isEmployer).toList();
+    for (final shift in shifts.where((shift) => shift.memberId == null)) {
+      final rejected = <String>[];
+      for (final member in employees) {
+        final reason = rejection(
+          member,
+          shift,
+          availability,
+          assigned,
+          minRestHours: minRestHours,
+        );
+        if (reason != null) rejected.add('${member.name}: $reason');
+      }
+      reasons[shift.id] = employees.isEmpty
+          ? 'Ni zaposlenih'
+          : rejected.length < employees.length
+          ? 'Izmena je brez dodelitve. Na voljo je ustrezen zaposleni.'
+          : rejected.join('; ');
+    }
+    return reasons;
+  }
+
   ScheduleProposal generate({
     required List<Member> members,
     required List<Shift> unassigned,
@@ -89,7 +119,6 @@ class SchedulingService {
   }) {
     final working = [...assigned];
     final result = <Shift>[];
-    final reasons = <String, String>{};
     List<Member> candidates(Shift s) => members
         .where(
           (m) =>
@@ -142,14 +171,6 @@ class SchedulingService {
         return comparison == 0 ? a.id.compareTo(b.id) : comparison;
       });
       if (eligible.isEmpty) {
-        reasons[shift.id] = members
-            .where((m) => !m.isEmployer)
-            .map(
-              (m) =>
-                  '${m.name}: ${rejection(m, shift, availability, working, minRestHours: minRestHours)}',
-            )
-            .join('; ');
-        if (reasons[shift.id]!.isEmpty) reasons[shift.id] = 'Ni zaposlenih';
         result.add(shift);
       } else {
         final selected = shift.assign(eligible.first.id);
@@ -157,6 +178,15 @@ class SchedulingService {
         working.add(selected);
       }
     }
-    return ScheduleProposal(result, reasons);
+    return ScheduleProposal(
+      result,
+      unassignedReasons(
+        shifts: result,
+        members: members,
+        availability: availability,
+        assigned: working,
+        minRestHours: minRestHours,
+      ),
+    );
   }
 }
