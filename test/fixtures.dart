@@ -85,6 +85,22 @@ Workspace workspace({
 
 class MemoryCache implements LocalCache {
   final values = <String, Workspace>{};
+  final queues = <String, Json>{};
+  @override
+  Json pending(String userId) => Map.of(queues[userId] ?? {});
+  @override
+  Future<void> savePending(String userId, Json edits) async {
+    queues[userId] = Map.of(edits);
+  }
+
+  final drafts = <String, Json?>{};
+  @override
+  Json? draft(String userId) => drafts[userId];
+  @override
+  Future<void> saveDraft(String userId, Json? value) async {
+    drafts[userId] = value;
+  }
+
   bool _compact = false;
   @override
   Workspace? read(String userId) => values[userId];
@@ -94,8 +110,15 @@ class MemoryCache implements LocalCache {
   }
 
   @override
+  Future<void> clearSnapshot(String userId) async {
+    values.remove(userId);
+  }
+
+  @override
   Future<void> clear(String userId) async {
     values.remove(userId);
+    drafts.remove(userId);
+    queues.remove(userId);
   }
 
   @override
@@ -107,6 +130,22 @@ class MemoryCache implements LocalCache {
 }
 
 class FakeRepository implements WorkspaceRepository {
+  @override
+  Future<bool> syncAvailability(String id, Json before, Json after) async =>
+      true;
+  @override
+  Future<void> setNotifications(bool enabled) async {}
+  @override
+  Future<List<Json>> history(String logId) async => [];
+  @override
+  Future<void> revise(
+    WorkLog log,
+    DateTime start,
+    DateTime end,
+    int pause,
+    String note,
+  ) async {}
+
   FakeRepository({this.userId, this.data});
   @override
   String? userId;

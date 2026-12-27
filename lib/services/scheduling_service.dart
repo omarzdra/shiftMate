@@ -30,6 +30,7 @@ class SchedulingService {
     if (!Validation.interval(shift.start, shift.end)) {
       return 'Neveljaven časovni interval';
     }
+    if (!member.active) return 'Zaposleni je neaktiven.';
     if (member.isEmployer ||
         member.businessId != shift.businessId ||
         member.position != shift.position) {

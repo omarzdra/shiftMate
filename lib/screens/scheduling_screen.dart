@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/domain.dart';
 import '../providers/app_state.dart';
 import '../providers/scheduling_state.dart';
 import '../services/scheduling_service.dart';
@@ -27,6 +28,20 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
       end: DateTime(now.year, now.month, now.day + 6),
     );
     controller = SchedulingState(widget.state)..addListener(changed);
+    final app = widget.state;
+    final saved = app.userId == null ? null : app.cache.draft(app.userId!);
+    if (saved != null && saved['business'] == app.data?.businessId) {
+      range = DateTimeRange(
+        start: DateTime.parse(saved['from']),
+        end: DateTime.parse(saved['to']),
+      );
+      controller.proposal = ScheduleProposal(
+        (saved['shifts'] as List)
+            .map((row) => Shift.fromJson(row as Json))
+            .toList(),
+        Map<String, String>.from(saved['reasons'] as Map),
+      );
+    }
     widget.state.addListener(changed);
   }
 
@@ -54,7 +69,9 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
         ),
       );
     }
-    final employees = data.members.where((m) => !m.isEmployer).toList();
+    final employees = data.members
+        .where((m) => !m.isEmployer && m.active)
+        .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Predlog urnika')),
       body: Center(
@@ -102,6 +119,33 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Shrani osnutek na napravi'),
+                  onPressed: saving || s.busy
+                      ? null
+                      : () async {
+                          final ok = await s.run(
+                            () => s.cache.saveDraft(s.userId!, {
+                              'business': data.businessId,
+                              'from': range.start.toIso8601String(),
+                              'to': range.end.toIso8601String(),
+                              'reasons': proposal!.reasons,
+                              'shifts': proposal!.shifts
+                                  .map((e) => e.toJson())
+                                  .toList(),
+                            }),
+                            reload: false,
+                          );
+                          if (ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Osnutek je shranjen.'),
+                              ),
+                            );
+                          }
+                        },
+                ),
                 if (proposal!.shifts.isEmpty)
                   const EmptyState(
                     'Ni nedodeljenih izmen',
@@ -212,7 +256,10 @@ class _SchedulingScreenState extends State<SchedulingScreen> {
     DateTime(range.end.year, range.end.month, range.end.day + 1),
   );
   Future<void> confirm() async {
+    final app = widget.state;
+    final user = app.userId;
     final ok = await controller.confirm();
+    if (ok && user != null) await app.cache.saveDraft(user, null);
     if (ok && mounted) Navigator.pop(context);
   }
 }

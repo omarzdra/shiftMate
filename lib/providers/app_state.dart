@@ -88,6 +88,35 @@ class AppState extends ChangeNotifier {
     return _cacheChanges;
   }
 
+  Json get pending => _userId == null ? {} : cache.pending(_userId!);
+
+  Future<bool> queueAvailability(Availability original, Json desired) => run(
+    () async {
+      final id = _userId!;
+      if (original.memberId != me?.id ||
+          original.businessId != data?.businessId) {
+        throw ArgumentError('Razpoložljivost ne pripada temu uporabniku.');
+      }
+      final edits = cache.pending(id);
+      edits[original.id] = {
+        'before': edits[original.id]?['before'] ?? original.toJson(),
+        'after': desired,
+      };
+      await cache.savePending(id, edits);
+    },
+    reload: false,
+    allowOffline: true,
+  );
+
+  Future<bool> discardPending(String entry) => run(
+    () async {
+      final id = _userId!;
+      await cache.savePending(id, cache.pending(id)..remove(entry));
+    },
+    reload: false,
+    allowOffline: true,
+  );
+
   Future<void> refresh() async {
     final id = _userId;
     if (id == null) return;
@@ -96,7 +125,30 @@ class AppState extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final result = await repository.load();
+      var result = await repository.load();
+      if (_disposed || generation != _generation) return;
+      var applied = false;
+      if (result != null) {
+        final edits = cache.pending(id);
+        for (final entry in edits.entries.toList()) {
+          final change = entry.value as Json;
+          final desired = change['after'] as Json;
+          if (desired['business_id'] != result.businessId) continue;
+          final accepted = await repository.syncAvailability(
+            entry.key,
+            change['before'] as Json,
+            desired,
+          );
+          if (_disposed || generation != _generation) return;
+          if (accepted) {
+            edits.remove(entry.key);
+            await cache.savePending(id, edits);
+            applied = true;
+          }
+          if (_disposed || generation != _generation) return;
+        }
+        if (applied) result = await repository.load();
+      }
       if (_disposed || generation != _generation) return;
       data = result;
       offline = false;
@@ -123,7 +175,7 @@ class AppState extends ChangeNotifier {
       } else {
         data = null;
         offline = false;
-        await _updateCache(() => cache.clear(id));
+        await _updateCache(() => cache.clearSnapshot(id));
       }
     } finally {
       if (generation == _generation) {

@@ -59,6 +59,7 @@ class SupabaseRepository implements WorkspaceRepository {
       _rows('shifts', id),
       _rows('availabilities', id),
       _rows('work_logs', id),
+      _rows('notifications', id),
     ]);
     results[1].sort(
       (a, b) => (a['starts_at'] as String).compareTo(b['starts_at'] as String),
@@ -77,6 +78,11 @@ class SupabaseRepository implements WorkspaceRepository {
       'shifts': results[1],
       'availabilities': results[2],
       'logs': results[3],
+      'notices': results[4]
+        ..sort(
+          (a, b) =>
+              (b['created_at'] as String).compareTo(a['created_at'] as String),
+        ),
     });
   }
 
@@ -147,6 +153,46 @@ class SupabaseRepository implements WorkspaceRepository {
             .toList(),
       },
     );
+  }
+
+  @override
+  Future<List<Json>> history(String logId) async => await client
+      .from('work_log_history')
+      .select('recorded_at,actor,details')
+      .eq('log_id', logId)
+      .order('id', ascending: false);
+
+  @override
+  Future<void> revise(
+    WorkLog log,
+    DateTime start,
+    DateTime end,
+    int pause,
+    String note,
+  ) async {
+    await client.rpc(
+      'revise_work_log',
+      params: {
+        'log_id': log.id,
+        'expected_revision': log.revision,
+        'starts': start.toUtc().toIso8601String(),
+        'ends': end.toUtc().toIso8601String(),
+        'pause': pause,
+        'comment_text': note,
+      },
+    );
+  }
+
+  @override
+  Future<bool> syncAvailability(String id, Json before, Json after) async =>
+      await client.rpc(
+        'sync_availability',
+        params: {'entry_id': id, 'baseline': before, 'desired': after},
+      ) as bool;
+
+  @override
+  Future<void> setNotifications(bool enabled) async {
+    await client.rpc('notification_preference', params: {'enabled': enabled});
   }
 
   @override

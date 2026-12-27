@@ -114,9 +114,11 @@ class IntervalEditor extends StatefulWidget {
     this.shift,
     this.availability,
     this.logShift,
+    this.log,
   });
   final AppState state;
   final Shift? shift, logShift;
+  final WorkLog? log;
   final Availability? availability;
   @override
   State<IntervalEditor> createState() => _IntervalEditorState();
@@ -129,7 +131,7 @@ class _IntervalEditorState extends State<IntervalEditor> {
   String? memberId;
   bool available = true, saving = false;
   String? error;
-  bool get isLog => widget.logShift != null;
+  bool get isLog => widget.logShift != null || widget.log != null;
   bool get isAvailability =>
       widget.availability != null || !widget.state.isEmployer && !isLog;
   @override
@@ -137,11 +139,13 @@ class _IntervalEditorState extends State<IntervalEditor> {
     super.initState();
     final now = DateTime.now();
     start =
+        widget.log?.start ??
         widget.shift?.start ??
         widget.availability?.start ??
         widget.logShift?.start ??
         DateTime(now.year, now.month, now.day + 1, 8).toUtc();
     end =
+        widget.log?.end ??
         widget.shift?.end ??
         widget.availability?.end ??
         widget.logShift?.end ??
@@ -149,8 +153,10 @@ class _IntervalEditorState extends State<IntervalEditor> {
     memberId = widget.shift?.memberId;
     available = widget.availability?.available ?? true;
     position = TextEditingController(text: widget.shift?.position ?? 'Strežba');
-    breakMinutes = TextEditingController(text: '30');
-    note = TextEditingController();
+    breakMinutes = TextEditingController(
+      text: '${widget.log?.breakMinutes ?? 30}',
+    );
+    note = TextEditingController(text: widget.log?.note);
   }
 
   @override
@@ -166,7 +172,9 @@ class _IntervalEditorState extends State<IntervalEditor> {
     final s = widget.state;
     return AlertDialog(
       title: Text(
-        isLog
+        widget.log != null
+            ? 'Popravi evidenco'
+            : isLog
             ? 'Oddaj evidenco'
             : isAvailability
             ? 'Razpoložljivost'
@@ -224,7 +232,7 @@ class _IntervalEditorState extends State<IntervalEditor> {
                         child: Text('Nedodeljeno'),
                       ),
                       for (final m in s.data!.members.where(
-                        (m) => !m.isEmployer,
+                        (m) => !m.isEmployer && (m.active || m.id == memberId),
                       ))
                         DropdownMenuItem(value: m.id, child: Text(m.name)),
                     ],
@@ -277,6 +285,8 @@ class _IntervalEditorState extends State<IntervalEditor> {
           child: Text(
             saving
                 ? 'Shranjujem …'
+                : widget.log != null && s.isEmployer
+                ? 'Popravi in potrdi'
                 : isLog
                 ? 'Oddaj v potrditev'
                 : 'Shrani',
@@ -309,6 +319,28 @@ class _IntervalEditorState extends State<IntervalEditor> {
       saving = true;
       error = null;
     });
+    final existing = widget.log;
+    if (existing != null) {
+      final ok = await s.run(
+        () => s.repository.revise(
+          existing,
+          start,
+          end,
+          int.parse(breakMinutes.text),
+          note.text.trim(),
+        ),
+      );
+      if (!mounted) return;
+      if (ok) {
+        Navigator.pop(context);
+      } else {
+        setState(() {
+          saving = false;
+          error = s.error ?? 'Popravek ni uspel.';
+        });
+      }
+      return;
+    }
     final Json row;
     final String table;
     if (isLog) {
@@ -331,6 +363,7 @@ class _IntervalEditorState extends State<IntervalEditor> {
         start: start,
         end: end,
         available: available,
+        preference: widget.availability?.preference ?? 0,
       ).toJson();
     } else {
       table = 'shifts';
@@ -343,7 +376,9 @@ class _IntervalEditorState extends State<IntervalEditor> {
         memberId: memberId,
       ).toJson();
     }
-    final ok = await s.run(() => s.repository.save(table, row));
+    final ok = s.offline && isAvailability && widget.availability != null
+        ? await s.queueAvailability(widget.availability!, row)
+        : await s.run(() => s.repository.save(table, row));
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);

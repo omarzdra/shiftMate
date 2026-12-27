@@ -13,15 +13,20 @@ class Member {
     required this.position,
     required this.hourlyRate,
     required this.maxWeeklyHours,
+    this.active = true,
+    this.notifyUpdates = true,
   });
   final String id, businessId, userId, name, role, position;
   final double hourlyRate, maxWeeklyHours;
+  final bool active, notifyUpdates;
   bool get isEmployer => role == 'employer';
   factory Member.fromJson(Json j) => Member(
     id: j['id'],
     businessId: j['business_id'],
     userId: j['user_id'],
     name: j['name'],
+    notifyUpdates: j['notify_updates'] as bool? ?? true,
+    active: j['active'] as bool? ?? true,
     role: j['role'],
     position: j['position'],
     hourlyRate: number(j['hourly_rate']),
@@ -32,6 +37,8 @@ class Member {
     'business_id': businessId,
     'user_id': userId,
     'name': name,
+    'active': active,
+    'notify_updates': notifyUpdates,
     'role': role,
     'position': position,
     'hourly_rate': hourlyRate,
@@ -129,12 +136,13 @@ class WorkLog {
     required this.breakMinutes,
     required this.status,
     required this.hourlyRate,
+    this.revision = 1,
     this.note = '',
     this.rejectionReason = '',
   });
   final String id, businessId, memberId, shiftId, note, rejectionReason;
   final DateTime start, end;
-  final int breakMinutes;
+  final int breakMinutes, revision;
   final LogStatus status;
   final double hourlyRate;
   double get hours => end.difference(start).inMinutes / 60 - breakMinutes / 60;
@@ -149,6 +157,7 @@ class WorkLog {
     breakMinutes: j['break_minutes'],
     status: LogStatus.values.byName(j['status']),
     hourlyRate: number(j['hourly_rate']),
+    revision: j['revision'] as int? ?? 1,
     note: j['note'] ?? '',
     rejectionReason: j['rejection_reason'] ?? '',
   );
@@ -163,6 +172,7 @@ class WorkLog {
     'status': status.name,
     'hourly_rate': hourlyRate,
     'note': note,
+    'revision': revision,
     'rejection_reason': rejectionReason,
   };
 }
@@ -176,6 +186,7 @@ class Workspace {
     required this.availabilities,
     required this.logs,
     this.minRestHours = 11,
+    this.notices = const [],
   });
   final String businessId, businessName;
   final double minRestHours;
@@ -183,6 +194,7 @@ class Workspace {
   final List<Shift> shifts;
   final List<Availability> availabilities;
   final List<WorkLog> logs;
+  final List<Json> notices;
   factory Workspace.fromJson(Json j) => Workspace(
     businessId: j['business_id'],
     businessName: j['business_name'],
@@ -196,6 +208,7 @@ class Workspace {
     availabilities: (j['availabilities'] as List)
         .map((e) => Availability.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
+    notices: List<Json>.from(j['notices'] ?? []),
     logs: (j['logs'] as List)
         .map((e) => WorkLog.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
@@ -207,6 +220,7 @@ class Workspace {
     'members': members.map((e) => e.toJson()).toList(),
     'shifts': shifts.map((e) => e.toJson()).toList(),
     'availabilities': availabilities.map((e) => e.toJson()).toList(),
+    'notices': notices,
     'logs': logs.map((e) => e.toJson()).toList(),
   };
 }
