@@ -105,6 +105,67 @@ void main() {
     expect(find.text('Povabi zaposlenega'), findsOneWidget);
     expect(find.text('Oseba a'), findsOneWidget);
   });
+  testWidgets('Nočna izmena pripada obema dnevoma in tedenskemu pogledu', (
+    tester,
+  ) async {
+    final s = await launch(tester, signedIn: true);
+    final now = DateTime.now();
+    final night = DateTime(now.year, now.month, now.day, 22);
+    (s.repository as FakeRepository).data = workspace(
+      shifts: [
+        shift(
+          member: 'a',
+          start: night,
+          end: night.add(const Duration(hours: 8)),
+        ),
+      ],
+    );
+    await s.refresh();
+    await tester.tap(find.text('Moje izmene'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dodeljeno'), findsOneWidget);
+    await tester.tap(find.byTooltip('Naslednje obdobje'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dodeljeno'), findsOneWidget);
+    await tester.tap(find.byTooltip('Naslednje obdobje'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dodeljeno'), findsNothing);
+    await tester.tap(find.text('Teden'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Prejšnje obdobje'), findsOneWidget);
+  });
+  testWidgets('Zasebni osnutek se odpre po vrnitvi na urnik', (tester) async {
+    final s = await launch(tester, signedIn: true, employer: true);
+    final original = s.data!;
+    final from = DateTime.now().add(const Duration(hours: 1));
+    final until = from.add(const Duration(hours: 2));
+    (s.repository as FakeRepository).data = Workspace(
+      businessId: original.businessId,
+      businessName: original.businessName,
+      members: original.members,
+      shifts: [shift(start: from, end: until)],
+      availabilities: [window(start: from, end: until)],
+      logs: [],
+    );
+    await s.refresh();
+    await tester.tap(find.text('Samodejni urnik'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pripravi predlog'));
+    await tester.pumpAndSettle();
+    final save = find.text('Shrani osnutek na napravi');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(s.cache.draft('user-owner'), isNotNull);
+    expect((s.repository as FakeRepository).confirmations, isEmpty);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Samodejni urnik'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 dodeljenih'), findsOneWidget);
+  });
   testWidgets('Zavrnjena ročna dodelitev ne spremeni izbirnika', (
     tester,
   ) async {

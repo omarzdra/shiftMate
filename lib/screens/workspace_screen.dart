@@ -753,9 +753,7 @@ class AvailabilityPage extends StatelessWidget {
           Card(
             child: ListTile(
               title: Text(
-                s.offline
-                    ? 'Lokalna sprememba čaka na povezavo'
-                    : 'Sprememba čaka na uskladitev',
+                s.offline ? 'Lokalna sprememba čaka na povezavo' : 'Termin je bil drugje spremenjen. Preveri strežniški vnos.',
               ),
               subtitle: Text(
                 intervalLabel(
