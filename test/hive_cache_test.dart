@@ -22,14 +22,23 @@ void main() {
       var cache = HiveCache(box);
       await cache.write('user-a', workspace(shifts: [shift()]));
       await cache.setCompact(true);
+      await cache.saveDraft('user-a', {'business': 'b'});
+      await cache.savePending('user-a', {
+        'v': {'available': false},
+      });
       await box.close();
       box = await Hive.openBox<String>('cache');
       cache = HiveCache(box);
       expect(cache.read('user-a')!.shifts.single.id, 's');
       expect(cache.read('user-b'), isNull);
       expect(cache.compact, true);
+      expect(cache.draft('user-a')?['business'], 'b');
+      expect(cache.draft('user-b'), isNull);
+      expect(cache.pending('user-a'), contains('v'));
       await cache.clear('user-a');
       expect(cache.read('user-a'), isNull);
+      expect(cache.pending('user-a'), isEmpty);
+      expect(cache.draft('user-a'), isNull);
     },
   );
 }

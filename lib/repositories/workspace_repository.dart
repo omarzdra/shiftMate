@@ -19,5 +19,15 @@ abstract class WorkspaceRepository {
   Future<void> save(String table, Json row);
   Future<void> delete(String table, String id);
   Future<void> confirm(List<Shift> shifts);
+  Future<void> revise(
+    WorkLog log,
+    DateTime start,
+    DateTime end,
+    int pause,
+    String note,
+  );
+  Future<List<Json>> history(String logId);
+  Future<bool> syncAvailability(String id, Json before, Json after);
+  Future<void> setNotifications(bool enabled);
   Future<void> review(String id, bool approve, String reason);
 }

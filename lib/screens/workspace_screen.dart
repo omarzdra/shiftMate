@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/domain.dart';
 import '../providers/app_state.dart';
 import '../services/dashboard_summary.dart';
+import '../services/hours_report.dart';
 import '../widgets/common.dart';
 import 'editors.dart';
 import 'scheduling_screen.dart';
@@ -17,6 +20,26 @@ class WorkspaceScreen extends StatefulWidget {
 
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
   int index = 0;
+  Timer? refreshTimer;
+  @override
+  void initState() {
+    super.initState();
+    refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      final state = context.read<AppState>();
+      if (!state.busy && state.userId != null) unawaited(state.refresh());
+    });
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
@@ -40,7 +63,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         if (s.offline)
           const MaterialBanner(
             content: Text(
-              'Brez povezave · prikaz zadnjih shranjenih podatkov. Spremembe niso na voljo.',
+              'Brez povezave · prikaz zadnjih shranjenih podatkov. Svoje obstoječe termine razpoložljivosti lahko urediš.',
             ),
             leading: Icon(Icons.cloud_off_outlined),
             actions: [SizedBox.shrink()],
@@ -99,6 +122,21 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: 'Obvestila',
+                icon: Badge(
+                  isLabelVisible: s.data!.notices.any(
+                    (n) => n['seen'] == false,
+                  ),
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const NotificationsPage(),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Osveži podatke',
                 onPressed: s.busy ? null : s.refresh,
@@ -384,11 +422,23 @@ class ShiftCard extends StatelessWidget {
   }
 }
 
-class ShiftsPage extends StatelessWidget {
+class ShiftsPage extends StatefulWidget {
   const ShiftsPage({super.key});
+  @override
+  State<ShiftsPage> createState() => _ShiftsPageState();
+}
+
+class _ShiftsPageState extends State<ShiftsPage> {
+  int days = 0;
+  DateTime focus = DateUtils.dateOnly(DateTime.now());
+
+  DateTime offset(DateTime date, int count) =>
+      DateTime(date.year, date.month, date.day + count);
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
+    final first = days == 7 ? offset(focus, 1 - focus.weekday) : focus;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -422,23 +472,89 @@ class ShiftsPage extends StatelessWidget {
             ],
           ],
         ),
-        if (s.data!.shifts.isEmpty)
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final entry in [(0, 'Vse'), (1, 'Dan'), (7, 'Teden')])
+              ChoiceChip(
+                label: Text(entry.$2),
+                selected: days == entry.$1,
+                onSelected: (_) => setState(() => days = entry.$1),
+              ),
+          ],
+        ),
+        if (days > 0)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Prejšnje obdobje',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => setState(() => focus = offset(focus, -days)),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: focus,
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime(2200),
+                  );
+                  if (picked != null && mounted) setState(() => focus = picked);
+                },
+                child: Text(dateLabel(first)),
+              ),
+              IconButton(
+                tooltip: 'Naslednje obdobje',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => setState(() => focus = offset(focus, days)),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => focus = DateUtils.dateOnly(DateTime.now())),
+                child: const Text('Danes'),
+              ),
+            ],
+          ),
+        if (s.data!.shifts.isEmpty && days == 0)
           const EmptyState(
             'Ni izmen',
             'Delodajalec lahko ustvari prvo izmeno.',
           ),
-        for (final shift in s.data!.shifts)
-          ShiftCard(
-            shift: shift,
-            state: s,
-            onEdit: s.isEmployer && !s.offline && !s.busy
-                ? () => showDialog<void>(
-                    context: context,
-                    builder: (_) => IntervalEditor(state: s, shift: shift),
-                  )
-                : null,
-            onDelete: () => deleteEntry(context, s, 'shifts', shift.id),
-          ),
+        for (int day = 0; day < (days == 0 ? 1 : days); day++) ...[
+          if (days > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(
+                dateLabel(offset(first, day)),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          if (days > 0 &&
+              !s.data!.shifts.any(
+                (shift) =>
+                    shift.start.isBefore(offset(first, day + 1)) &&
+                    shift.end.isAfter(offset(first, day)),
+              ))
+            const Text('Ni izmen'),
+          for (final shift in s.data!.shifts.where(
+            (shift) =>
+                days == 0 ||
+                shift.start.isBefore(offset(first, day + 1)) &&
+                    shift.end.isAfter(offset(first, day)),
+          ))
+            ShiftCard(
+              shift: shift,
+              state: s,
+              onEdit: s.isEmployer && !s.offline && !s.busy
+                  ? () => showDialog<void>(
+                      context: context,
+                      builder: (_) => IntervalEditor(state: s, shift: shift),
+                    )
+                  : null,
+              onDelete: () => deleteEntry(context, s, 'shifts', shift.id),
+            ),
+        ],
       ],
     );
   }
@@ -489,17 +605,36 @@ class EmployeesPage extends StatelessWidget {
               leading: CircleAvatar(
                 child: Text(m.name.substring(0, 1).toUpperCase()),
               ),
-              title: Text(m.name),
+              title: Text(m.active ? m.name : '${m.name} · neaktiven'),
               subtitle: Text(
                 '${m.position}\n${m.hourlyRate.toStringAsFixed(2)} €/h · največ ${m.maxWeeklyHours.toStringAsFixed(0)} h/teden',
               ),
               isThreeLine: true,
-              trailing: IconButton(
-                tooltip: 'Uredi zaposlenega',
-                onPressed: s.offline || s.busy
-                    ? null
-                    : () => editMember(context, s, m),
-                icon: const Icon(Icons.edit_outlined),
+              trailing: PopupMenuButton<String>(
+                enabled: !s.offline && !s.busy,
+                tooltip: 'Upravljaj zaposlenega',
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Uredi zaposlenega'),
+                  ),
+                  PopupMenuItem(
+                    value: 'active',
+                    child: Text(m.active ? 'Deaktiviraj' : 'Ponovno aktiviraj'),
+                  ),
+                ],
+                onSelected: (action) async {
+                  if (action == 'edit') {
+                    await editMember(context, s, m);
+                    return;
+                  }
+                  await s.run(
+                    () => s.repository.save('business_members', {
+                      'id': m.id,
+                      'active': !m.active,
+                    }),
+                  );
+                },
               ),
             ),
           ),
@@ -614,6 +749,25 @@ class AvailabilityPage extends StatelessWidget {
               ),
           ],
         ),
+        for (final entry in s.pending.entries)
+          Card(
+            child: ListTile(
+              title: Text(
+                s.offline ? 'Lokalna sprememba čaka na povezavo' : 'Termin je bil drugje spremenjen. Preveri strežniški vnos.',
+              ),
+              subtitle: Text(
+                intervalLabel(
+                  instant(entry.value['after']['starts_at']),
+                  instant(entry.value['after']['ends_at']),
+                ),
+              ),
+              trailing: IconButton(
+                tooltip: 'Zavrzi lokalno spremembo',
+                icon: const Icon(Icons.undo),
+                onPressed: s.busy ? null : () => s.discardPending(entry.key),
+              ),
+            ),
+          ),
         if (entries.isEmpty)
           const EmptyState(
             'Ni razpoložljivosti',
@@ -649,12 +803,20 @@ class AvailabilityPage extends StatelessWidget {
                     Wrap(
                       children: [
                         TextButton(
-                          onPressed: s.busy || s.offline
+                          onPressed:
+                              s.busy ||
+                                  (!s.offline && s.pending.containsKey(a.id))
                               ? null
                               : () => showDialog<void>(
                                   context: context,
-                                  builder: (_) =>
-                                      IntervalEditor(state: s, availability: a),
+                                  builder: (_) => IntervalEditor(
+                                    state: s,
+                                    availability: s.pending[a.id] == null
+                                        ? a
+                                        : Availability.fromJson(
+                                            s.pending[a.id]['after'] as Json,
+                                          ),
+                                  ),
                                 ),
                           child: const Text('Uredi'),
                         ),
@@ -718,6 +880,31 @@ class _WorkHoursPageState extends State<WorkHoursPage> {
               ? 'Preglej oddane evidence in potrdi opravljeno delo.'
               : 'Oddaj ure za opravljeno izmeno in spremljaj potrditev.',
           actions: [
+            if (s.isEmployer)
+              for (final format in ['CSV', 'PDF'])
+                OutlinedButton(
+                  onPressed: logs.any((l) => l.status == LogStatus.approved)
+                      ? () async {
+                          try {
+                            await HoursReport(
+                              s.data!,
+                              logs,
+                            ).export(format == 'PDF');
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Izvoz ni uspel. Preveri dovoljenja za shranjevanje ali tiskanje.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        }
+                      : null,
+                  child: Text('Izvozi $format'),
+                ),
             if (!s.isEmployer)
               FilledButton.icon(
                 onPressed: s.busy || s.offline
@@ -848,6 +1035,95 @@ class _WorkHoursPageState extends State<WorkHoursPage> {
                     good: l.status == LogStatus.approved,
                     bad: l.status == LogStatus.rejected,
                   ),
+                  if (!s.offline)
+                    TextButton(
+                      onPressed: () async {
+                        final history = s.repository.history(l.id);
+                        await showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Zgodovina evidence'),
+                            content: SizedBox(
+                              width: 440,
+                              child: FutureBuilder<List<Json>>(
+                                future: history,
+                                builder: (_, snapshot) {
+                                  if (snapshot.hasError) {
+                                    return Text(
+                                      AppState.message(snapshot.error!),
+                                    );
+                                  }
+                                  if (!snapshot.hasData) {
+                                    return const LinearProgressIndicator();
+                                  }
+                                  return ListView(
+                                    shrinkWrap: true,
+                                    children: [
+                                      for (final row in snapshot.data!)
+                                        Builder(
+                                          builder: (_) {
+                                            final old = WorkLog.fromJson(
+                                              row['details'] as Json,
+                                            );
+                                            final actor =
+                                                s.data?.members
+                                                    .where(
+                                                      (m) =>
+                                                          m.userId ==
+                                                          row['actor'],
+                                                    )
+                                                    .firstOrNull
+                                                    ?.name ??
+                                                (row['actor'] == s.userId
+                                                    ? 'Jaz'
+                                                    : 'Delodajalec');
+                                            final status = switch (old.status) {
+                                              LogStatus.pending => 'V čakanju',
+                                              LogStatus.approved => 'Potrjeno',
+                                              LogStatus.rejected => 'Zavrnjeno',
+                                            };
+                                            final recorded = instant(
+                                              row['recorded_at'],
+                                            );
+                                            return ListTile(
+                                              title: Text('$status · $actor'),
+                                              subtitle: Text(
+                                                '${dateLabel(recorded)} ${timeLabel(recorded)}\n${intervalLabel(old.start, old.end)} · ${old.hours.toStringAsFixed(2)} h\nOdmor: ${old.breakMinutes} min ${old.note} ${old.rejectionReason}',
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Zapri'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      child: const Text('Zgodovina'),
+                    ),
+                  if ((s.isEmployer && l.status == LogStatus.pending) ||
+                      (!s.isEmployer && l.status == LogStatus.rejected))
+                    TextButton(
+                      onPressed: s.busy || s.offline
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => IntervalEditor(state: s, log: l),
+                            ),
+                      child: Text(
+                        s.isEmployer
+                            ? 'Popravi in potrdi'
+                            : 'Popravi in ponovno oddaj',
+                      ),
+                    ),
                   if (l.rejectionReason.isNotEmpty)
                     Text('Razlog: ${l.rejectionReason}'),
                   if (s.isEmployer && l.status == LogStatus.pending)
@@ -934,6 +1210,64 @@ class _WorkHoursPageState extends State<WorkHoursPage> {
   }
 }
 
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final items = s.data?.notices ?? [];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Obvestila')),
+      body: RefreshIndicator(
+        onRefresh: s.refresh,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SwitchListTile(
+              title: const Text('Obvestila o izmenah in urah'),
+              value: s.me?.notifyUpdates ?? false,
+              onChanged: s.offline || s.busy
+                  ? null
+                  : (v) => s.run(() => s.repository.setNotifications(v)),
+            ),
+            if (items.isEmpty)
+              const EmptyState(
+                'Ni obvestil',
+                'Tu bodo prikazane spremembe urnika in evidenc.',
+              ),
+            for (final n in items)
+              ListTile(
+                leading: Icon(
+                  n['seen'] == true
+                      ? Icons.notifications_none
+                      : Icons.notifications_active_outlined,
+                ),
+                title: Text(n['message'] as String),
+                subtitle: Text(
+                  '${dateLabel(instant(n['event_time']))} · ${timeLabel(instant(n['event_time']))}',
+                ),
+                trailing: n['seen'] == true
+                    ? null
+                    : IconButton(
+                        tooltip: 'Označi kot prebrano',
+                        icon: const Icon(Icons.done),
+                        onPressed: s.offline || s.busy
+                            ? null
+                            : () => s.run(
+                                () => s.repository.save('notifications', {
+                                  'id': n['id'],
+                                  'seen': true,
+                                }),
+                              ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
   @override
@@ -973,7 +1307,32 @@ class ProfilePage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         OutlinedButton.icon(
-          onPressed: s.busy ? null : s.signOut,
+          onPressed: s.busy
+              ? null
+              : () async {
+                  if (s.pending.isNotEmpty) {
+                    final discard = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text(
+                          'Zavrzi neusklajene spremembe in se odjavi?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Ostani prijavljen'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Zavrzi in odjavi'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (discard != true) return;
+                  }
+                  await s.signOut();
+                },
           icon: const Icon(Icons.logout),
           label: const Text('Odjava'),
         ),

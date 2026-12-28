@@ -6,6 +6,7 @@ import 'package:shiftmate_business/providers/app_state.dart';
 import 'package:shiftmate_business/providers/scheduling_state.dart';
 import 'package:shiftmate_business/repositories/supabase_repository.dart';
 import 'package:shiftmate_business/services/dashboard_summary.dart';
+import 'package:shiftmate_business/services/hours_report.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../test/fixtures.dart' show MemoryCache;
@@ -143,7 +144,12 @@ void main() {
         outsider.review(pending.id, true, ''),
         throwsA(isA<PostgrestException>()),
       );
-      await owner.review(pending.id, true, '');
+      await owner.review(pending.id, false, 'Preveri odmor');
+      final rejected = (await worker.load())!.logs.single;
+      await worker.revise(rejected, start, end, 45, 'Dopolnitev');
+      final corrected = (await owner.load())!.logs.single;
+      await owner.revise(corrected, start, end, 30, 'Potrjeno po pregledu');
+      expect(await owner.history(pending.id), hasLength(4));
       await worker.signOut();
       await worker.signIn('shiftmate-employee-$nonce@example.com', password);
       final reloaded = (await worker.load())!;
@@ -157,6 +163,27 @@ void main() {
       );
       expect(summary.approvedHours, 3.5);
       expect(summary.pay, 42);
+      final reportData = (await owner.load())!;
+      final report = HoursReport(reportData, reportData.logs);
+      expect(report.csv, contains('42.00'));
+      expect(report.html, contains('Zaposleni Demo'));
+      expect(reloaded.notices, hasLength(3));
+      final notice = reloaded.notices.first;
+      await worker.save('notifications', {'id': notice['id'], 'seen': true});
+      expect((await worker.load())!.notices.first['seen'], true);
+      final base = reloaded.availabilities.single.toJson();
+      final next = {...base, 'preference': 2};
+      expect(await worker.syncAvailability(available.id, base, next), true);
+      expect(await worker.syncAvailability(available.id, base, next), true);
+      expect(
+        await worker.syncAvailability(available.id, base, {
+          ...next,
+          'preference': 3,
+        }),
+        false,
+      );
+      await owner.save('business_members', {'id': workerId, 'active': false});
+      expect((await worker.load())!.members.single.active, false);
       await worker.delete('availabilities', available.id);
       expect((await worker.load())!.availabilities, isEmpty);
     },

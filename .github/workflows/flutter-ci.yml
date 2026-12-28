@@ -42,6 +42,28 @@ jobs:
           done
       - name: Verify RLS and atomic scheduling
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
+  user-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - run: flutter pub get --enforce-lockfile
+      - name: Start isolated Auth and Data API
+        run: supabase start
+      - name: Verify the employee and employer workflow
+        shell: bash
+        run: |
+          supabase status -o env --override-name api.url=SUPABASE_URL --override-name auth.publishable_key=SUPABASE_PUBLISHABLE_KEY > "$RUNNER_TEMP/shiftmate.env"
+          source "$RUNNER_TEMP/shiftmate.env"
+          flutter test tool/supabase_flow_test.dart --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
   test-and-build:
     needs: database
     runs-on: ubuntu-latest

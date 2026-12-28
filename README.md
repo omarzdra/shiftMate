@@ -2,7 +2,7 @@
 
 Mobilna aplikacija za mala podjetja, načrtovanje izmen, razpoložljivost in potrjevanje opravljenih ur. Projekt pri predmetu RVIR, UM FERI, 2026/2027. Samostojni razvijalec: Omar Zdralovic.
 
-**Aplikacija je povezana z razvojnim Supabase projektom shiftMate.** Za povezani zagon uporabi `flutter run --dart-define-from-file=config.local.json` ali konfiguracijo ShiftMate · Supabase v VS Code. Omrežni integracijski test preverja poslovni proces na ločeni lokalni instanci Supabase. Za gostovani projekt je posebej opisan obseg preverjanja. [Povezava Supabase](docs/SUPABASE_CONNECTION.md) · [Stanje prototipa](docs/PROTOTYPE_STATUS.md)
+**Zaključna različica je povezana z razvojnim projektom Supabase shiftMate.** Za povezani zagon uporabi `flutter run --dart-define-from-file=config.local.json` ali konfiguracijo ShiftMate · Supabase v VS Code. Omrežni integracijski test preverja poslovni proces na ločeni lokalni instanci Supabase. Za gostovani projekt je posebej opisan obseg preverjanja. [Povezava Supabase](docs/SUPABASE_CONNECTION.md) · [Arhiv prototipa](docs/PROTOTYPE_STATUS.md)
 
 ## Implementirane poti
 
@@ -14,7 +14,12 @@ Mobilna aplikacija za mala podjetja, načrtovanje izmen, razpoložljivost in pot
 - Determinističen greedy razporejevalnik, pregled predloga, razlogi za nepokrite izmene, ročne spremembe in izrecna potrditev.
 - Oddaja dejanskega intervala dela, odmora in opombe; statusi pending/approved/rejected; potrditev ali zavrnitev z razlogom samo za lastnika podjetja.
 - Pregleda obeh vlog, obdobni seštevki in informativno plačilo iz potrjenih ur. Evidenca hrani postavko ob oddaji.
-- Hive CE predpomnilnik zadnjih poslovnih podatkov, izoliran po projektu in uporabniku; gostota prikaza; brisanje osebnega predpomnilnika ob odjavi. Brez povezave je mogoče samo branje.
+- Deaktivacija in ponovna aktivacija zaposlenih. Zgodovinske dodelitve in evidence se ohranijo. Strežnik in razporejevalnik zavrneta nove dodelitve neaktivni osebi.
+- Dnevni in tedenski pregled izmen v lokalnem času, vključno z nočnimi izmenami. Delodajalec lahko predlog in ročne izbire shrani kot osnutek na napravi ter jih ob ponovnem odprtju pregleda in objavi.
+- Popravek čakajoče evidence s potrditvijo delodajalca in ponovna oddaja zavrnjene evidence zaposlenega. Zgodovina vsebuje avtorja, čas, interval, odmor, status in opombo. Ob nadgradnji starih evidenc se zgodovina začne z zadnjim znanim stanjem.
+- Osebni predal za obvestila o dodelitvah, predodelitvah, preklicih in pregledu ur. Zvonec odpre predal in nastavitev prejemanja. Aplikacija osvežuje podatke med uporabo približno enkrat na minuto.
+- Izvoz potrjenih ur delodajalca v CSV ali PDF prek sistemskega tiskanja. Izvoz uporablja trenutni filter zaposlenega, statusa in obdobja ter postavko iz evidence.
+- Hive CE hrani zadnji pregled in lokalne spremembe po projektu in računu. Zaposleni lahko brez povezave popravi obstoječi termin razpoložljivosti. Ob osvežitvi se trajno shranjeni popravki uskladijo s strežnikom. Če je isti termin drugje spremenjen, ostane lokalni popravek prikazan. Uporabnik ga lahko zavrže ter uredi zadnjo strežniško različico.
 
 ## Tehnologije in arhitektura
 
@@ -61,7 +66,7 @@ erDiagram
   SHIFTS ||--o| WORK_LOGS : evidenca
 ```
 
-Identiteta prihaja iz `auth.users`. En račun ima v prototipu eno članstvo oziroma podjetje. Vloga prihaja iz `business_members`, nikoli iz uporabniških metapodatkov. Lastnik se vzpostavi samo ob ustvarjanju lastnega podjetja. Vabilo vedno ustvari vlogo employee.
+Identiteta prihaja iz `auth.users`. En račun ima eno članstvo oziroma podjetje. Vloga prihaja iz `business_members`, nikoli iz uporabniških metapodatkov. Lastnik se vzpostavi samo ob ustvarjanju lastnega podjetja. Vabilo vedno ustvari vlogo employee.
 
 Vse javne tabele imajo RLS. Sestavljeni tuji ključi preprečujejo povezovanje vrstic med podjetji. Neposredni UPDATE evidenc ur ni dovoljen; pregled opravi preverjeni RPC. Interni privilegirani postopki so v neizpostavljeni shemi `private`, s fiksnim `search_path` in izrecnimi preverjanji identitete. Javne RPC funkcije so `SECURITY INVOKER`. Indeksi pokrivajo članstva, podjetja, časovne intervale in statuse.
 
@@ -70,8 +75,8 @@ Vsaka dodelitev na strežniku preveri pozicijo, razpoložljivost, počitek, prek
 ## Konfiguracija in lokalni zagon
 
 1. Namesti Flutter 3.47.7, Android SDK in JDK 17 ali združljiv JDK. Za lokalni Supabase potrebuješ Docker in Supabase CLI. Projekt nima lastnega strežnika Node.js.
-2. Obstoječi razvojni projekt **shiftMate** ima referenco `vmayutnfvhqveztgtudu` in že uporabljeni migraciji. Za ta projekt začetne migracije ne izvajaj znova. Naslednja navodila veljajo tudi za pripravo drugega praznega razvojnega projekta; nepovezanih projektov ne spreminjaj.
-3. Na prazni razvojni bazi izvedi obe datoteki v [migracijah](supabase/migrations) po vrstnem redu. Za lokalno instanco to opravi `supabase start`. Za novo gostovano razvojno instanco uporabi SQL Editor ali poveži ustrezni razvojni projekt z `supabase link` in uporabi `supabase db push`.
+2. Obstoječi razvojni projekt **shiftMate** ima referenco `vmayutnfvhqveztgtudu` in že uporabljene migracije. Za ta projekt začetne migracije ne izvajaj znova. Naslednja navodila veljajo tudi za pripravo drugega praznega razvojnega projekta; nepovezanih projektov ne spreminjaj.
+3. Na prazni razvojni bazi izvedi vse datoteke v [migracijah](supabase/migrations) po vrstnem redu. Za lokalno instanco to opravi `supabase start`. Za novo gostovano razvojno instanco uporabi SQL Editor ali poveži ustrezni razvojni projekt z `supabase link` in uporabi `supabase db push`.
 4. V Auth omogoči e-pošto/geslo in potrditev e-poštnega naslova. Nastavi ustrezni Site URL, kamor uporabnik prispe po potrditvi e-pošte. Po potrditvi se lahko ročno vrne v aplikacijo in prijavi; mobilni deep link za potrditev še ni implementiran.
 5. V Data API izpostavi samo `public` (in privzeti `graphql_public`, če ga potrebuješ), **ne `private`**. Migracija dodeli pravice tabelam in RPC; omogoči API projekta.
 6. Na tem računalniku je `config.local.json` že nastavljen za shiftMate. Na svežem klonu kopiraj `config.example.json` v prezrti `config.local.json` in vpiši URL ter javni publishable ključ. Obstoječi anon ključ je podprt prek `SUPABASE_ANON_KEY`. Nikoli ne uporabljaj `service_role` ali `sb_secret_` ključa v aplikaciji.
@@ -134,14 +139,22 @@ Za običajni prazni PostgreSQL 17 najprej izvedi `supabase/tests/auth_stub.sql`,
 
 ## GitHub Actions
 
-Obstoječi workflow je razširjen za vsak `push`, `pull_request` in ročni zagon. Najprej PostgreSQL job preveri migracijo ter RLS z lokalnim Auth seamom. Nato Flutter job namesti zaklenjene odvisnosti, preveri format, analizo, teste s pokritostjo in zgradi APK. Artifacta vsebujeta pokritost in APK z datoteko `BUILD_STATUS.txt`, zadržana 14 dni.
+Obstoječi workflow je razširjen za vsak `push`, `pull_request` in ročni zagon. Najprej PostgreSQL job preveri migracijo ter RLS z lokalnim Auth seamom. Ločen job z začasnim Supabase preveri registracijo, prijavo obeh vlog, razporejanje, zavrnitev, ponovno oddajo, popravek, obvestila, izvoz in usklajevanje. Flutter job namesti zaklenjene odvisnosti, preveri format, analizo, teste s pokritostjo in zgradi APK. Artifacta vsebujeta pokritost in APK z datoteko `BUILD_STATUS.txt`, zadržana 14 dni.
 
 V repository **Variables** ali **Secrets** nastavi obe vrednosti `SUPABASE_URL` in `SUPABASE_PUBLISHABLE_KEY`. Če obe manjkata, nastane jasno označena tehnična gradnja. Če manjka samo ena, gradnja namerno odpove. Fork PR nima dostopa do secrets in lahko zgradi tehnično različico. Vsi ključi, vključeni v APK, morajo biti javni publishable/anon ključi. Testi in analiza ne potrebujejo nobenega produkcijskega ključa.
 
-## Demonstracija in omejitve
+## Demonstracija zaključne različice
 
-[Navodila za demonstracijo in status](docs/PROTOTYPE_STATUS.md) vključujejo pripravo petih računov in varni `supabase/demo.sql`. Obstoječa [prototipna dokumentacija](dokumentacija/prototipna_dokumentacija.md) vsebuje začetno zasnovo; ohranjena je tudi uporabnikova lokalna sprememba te datoteke.
+1. Prijavi se kot delodajalec, ustvari podjetje in povabi zaposlenega. Zaposleni potrdi registracijo in vnese kodo vabila.
+2. Zaposleni doda razpoložljivost. Delodajalec v istem terminu ustvari nedodeljeno izmeno z ustrezno pozicijo. Za prikaz evidence izberi že zaključen termin.
+3. V **Samodejni urnik** pripravi predlog, izberi zaposlenega in uporabi **Shrani osnutek na napravi**. Zapri in ponovno odpri predlog. Potrdi urnik in v vlogi zaposlenega preveri **Moje izmene** ter zvonec za obvestila.
+4. Zaposleni odda opravljene ure. Delodajalec jih najprej zavrne z razlogom. Zaposleni popravi odmor in jih ponovno odda. Delodajalec izbere **Popravi in potrdi**. V **Zgodovina** preveri potek in v pregledu preveri plačilo.
+5. Delodajalec izbere zaposlenega in obdobje pod **Delovne ure**. **Izvozi CSV** odpre prenos ali izbirnik datoteke. **Izvozi PDF** odpre tiskanje, kjer lahko dokument shraniš kot PDF. Preveri seštevek s prikazanim plačilom.
+6. Zaposleni po uspešni osvežitvi izklopi povezavo, še enkrat osveži in uredi obstoječi termin razpoložljivosti. Ponovno vzpostavi povezavo in osveži. V primeru sočasne spremembe aplikacija ohrani strežniški vnos in prikaže čakajoči lokalni popravek.
+7. Delodajalec v meniju zaposlenega izbere **Deaktiviraj**. Oseba ostane v zgodovini, pri novi dodelitvi pa je ni mogoče izbrati.
 
-Za naslednji mejnik so predvideni obvestila, PDF/CSV, ponovna oddaja zavrnjene evidence, mobilne Auth povezave, upravljanje več podjetij in naprednejša pravila delovnega časa. Za demonstracijo na gostovanem razvojnem projektu še preveri dostavo potrditvene e-pošte in prijavljeno pot na napravi. Podatki se osvežijo na zahtevo. Hive uporablja zasebni prostor aplikacije na napravi in hrani nešifriran predpomnilnik za branje brez povezave.
+### Obseg izdaje
 
-Uradni viri, preverjeni pred integracijo: [Supabase Flutter](https://supabase.com/docs/reference/dart/initializing), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [supabase_flutter 2.18.3](https://pub.dev/packages/supabase_flutter/versions/2.18.3), [spremembe 3.x](https://supabase.com/changelog/supabase-flutter-v3).
+Predal prikazuje obvestila v odprti aplikaciji. Osnutki urnika so vezani na napravo in račun. Offline urejanje zajema obstoječo razpoložljivost. Prijava, objava urnika, nove evidence in potrjevanje potrebujejo povezavo. PDF se shrani prek možnosti tiskanja operacijskega sistema. GitHub Actions izdela razvojni Android APK. Za iOS je za gradnjo potreben macOS z Xcode.
+
+Prvotna [zasnova](dokumentacija/prototipna_dokumentacija.md) in [poročilo o prototipu](docs/PROTOTYPE_STATUS.md) dokumentirata prejšnji mejnik. Zaključne funkcionalnosti so sledljive v [PR #15](https://github.com/omarzdra/shiftMate/pull/15).

@@ -111,4 +111,50 @@ do $$ declare proposal jsonb; begin
     raise exception 'FAIL: stale proposal accepted';
   exception when raise_exception then if sqlerrm like 'FAIL:%' then raise; end if; end;
 end $$;
+-- Inspect events as their intended recipients. Fixture setup emitted one award and one approval.
+do $$ begin
+  if (select count(*) from public.notifications) <> 1 then raise exception 'Owner inbox mismatch'; end if;
+  if (select count(*) from public.work_log_history) <> 2 then raise exception 'Missing work log history'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
+do $$ declare a public.availabilities; desired jsonb; begin
+  if (select count(*) from public.notifications) <> 2 then raise exception 'Employee inbox mismatch'; end if;
+  select * into a from public.availabilities order by starts_at limit 1;
+  desired := to_jsonb(a) || '{"preference":2}'::jsonb;
+  if not public.sync_availability(a.id,to_jsonb(a),desired)
+     or not public.sync_availability(a.id,to_jsonb(a),desired) then raise exception 'Sync/retry failed'; end if;
+  if public.sync_availability(a.id,to_jsonb(a),to_jsonb(a) || '{"preference":3}'::jsonb) then
+    raise exception 'Concurrent edit was overwritten';
+  end if;
+end $$;
+select public.notification_preference(false);
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+update public.shifts set member_id=current_setting('test.employee')::uuid where id='20000000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
+insert into public.work_logs(business_id,member_id,shift_id,starts_at,ends_at,break_minutes)
+values(current_setting('test.business_a')::uuid,current_setting('test.employee')::uuid,
+'20000000-0000-0000-0000-000000000001','2026-11-24 08:00Z','2026-11-24 16:00Z',30);
+select set_config('test.correction',(select id::text from public.work_logs where status='pending'),true);
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+select public.review_work_log(current_setting('test.correction')::uuid,false,'Preveri odmor');
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
+select public.revise_work_log(current_setting('test.correction')::uuid,2,'2026-11-24 08:00Z','2026-11-24 16:00Z',45,'Popravek');
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+select public.revise_work_log(current_setting('test.correction')::uuid,3,'2026-11-24 08:00Z','2026-11-24 15:00Z',45,'Usklajeno');
+update public.business_members set active=false where id=current_setting('test.employee')::uuid;
+do $$ begin
+  if (select count(*) from public.work_log_history where log_id=current_setting('test.correction')::uuid) <> 4 then
+    raise exception 'Missing correction events';
+  end if;
+  if not exists(select 1 from public.work_logs where id=current_setting('test.correction')::uuid
+    and revision=4 and status='approved' and hourly_rate=10 and break_minutes=45) then raise exception 'Wrong final state'; end if;
+  begin
+    update public.shifts set member_id=current_setting('test.employee')::uuid where id='20000000-0000-0000-0000-000000000002';
+    raise exception 'FAIL: inactive assignment';
+  exception when raise_exception then if sqlerrm not like 'Zaposleni je neaktiven%' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
+do $$ begin
+  if (select count(*) from public.notifications)<>2 then raise exception 'Preferences ignored'; end if;
+end $$;
 rollback;
